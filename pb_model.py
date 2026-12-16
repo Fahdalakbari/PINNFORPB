@@ -1,13 +1,13 @@
 """
 Bubble-point pressure model used by the app: the hybrid PINN + ANN of PINN_ANN_5fold.
 
-    Pb_hat = 0.95 * PINN + 0.05 * ANN
+    Pb_hat = W_PINN * PINN + (1 - W_PINN) * ANN      (W_PINN is read from models/meta.npz; currently 0.98)
 
 * Physics (Peng-Robinson bubble point, Wilson, EOS quantities, Watson factor): copied unchanged from Part 3/4
   of PINN_ANN_5fold.py.
 * Networks: the 25 PINN and 25 ANN networks of the 5-fold cross-validation (5 folds x 5 seeds), exported by
   export_models.py together with the MinMax scalers fitted on the training rows of each fold.
-* Prediction for a new oil = mean over the 5 folds of (0.95 * PINN_fold + 0.05 * ANN_fold), where each fold
+* Prediction for a new oil = mean over the 5 folds of (W_PINN * PINN_fold + (1 - W_PINN) * ANN_fold), where each fold
   model is the mean of its 5 seeds (exactly as in the notebook).
 Only numpy is needed.
 """
@@ -16,6 +16,20 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODEL_DIR = os.path.join(HERE, "models")
+
+
+def _find(model_dir, name):
+    """Path of a weight file: looked for in model_dir and in every folder next to it whose name starts with
+    'models' (e.g. models_part1_PINN/, created when the upload zips are extracted one by one)."""
+    first = os.path.join(model_dir, name)
+    if os.path.exists(first):
+        return first
+    base = os.path.dirname(os.path.abspath(model_dir))
+    for d in sorted(os.listdir(base)):
+        p = os.path.join(base, d, name)
+        if d.lower().startswith("models") and os.path.isdir(os.path.join(base, d)) and os.path.exists(p):
+            return p
+    raise FileNotFoundError(f"{name} not found in {model_dir} or in any 'models*' folder next to it")
 
 # ===================== Physics (Part 3 of PINN_ANN_5fold, unchanged) : Physics - bubble point from the Peng-Robinson equation of state =====================
 # From the composition and the temperature only (no measured Pb is used here), the bubble-point pressure is computed
@@ -197,22 +211,27 @@ def forward(P, X):
 
 class HybridModel:
     def __init__(self, model_dir=MODEL_DIR):
-        m = np.load(os.path.join(model_dir, "meta.npz"))
+        m = np.load(_find(model_dir, "meta.npz"))
         self.BASE, self.PHYS = list(m["base"]), list(m["phys"])
         self.x_min, self.x_max = dict(zip(self.BASE, m["x_min"])), dict(zip(self.BASE, m["x_max"]))
         self.q95, self.w = float(m["q95"]), float(m["w_best"])
         self.aapre_oof = float(m["aapre_oof"])                 # test (out-of-fold) AAPRE of these networks, %
+        self.n_samples = int(m["n_samples"]) if "n_samples" in m.files else None
         self.folds, self.seeds = int(m["folds"]), [int(s) for s in m["seeds"]]
         self.nets = {}
         for name in ("PINN", "ANN"):
-            # one file per fold (models/PINN_fold1.npz ... ANN_fold5.npz, each < 25 MB for GitHub's web upload);
-            # a single file models/<name>_weights.npz is also accepted
+            # Accepted layouts of the weight files (the first one found is used):
+            #   models/PINN_fold1_s42.npz ...  one small file per network (about 1-3 MB, easiest to upload to GitHub)
+            #   models/PINN_fold1.npz ...      one file per fold
+            #   models/PINN_weights.npz        one single file
+            self.nets[name] = {}
             single = os.path.join(model_dir, f"{name}_weights.npz")
             z_all = np.load(single) if os.path.exists(single) else None
-            self.nets[name] = {}
             for f in range(self.folds):
-                z = z_all if z_all is not None else np.load(os.path.join(model_dir, f"{name}_fold{f + 1}.npz"))
+                per_fold = os.path.join(model_dir, f"{name}_fold{f + 1}.npz")
+                z_fold = z_all if z_all is not None else (np.load(per_fold) if os.path.exists(per_fold) else None)
                 for s in self.seeds:
+                    z = z_fold if z_fold is not None else np.load(_find(model_dir, f"{name}_fold{f + 1}_s{s}.npz"))
                     self.nets[name][(f, s)] = dict(P=[z[f"f{f}_s{s}_P{i}"] for i in range(8)],
                                                    xs=z[f"f{f}_s{s}_x_scale"], xm=z[f"f{f}_s{s}_x_min"],
                                                    ys=z[f"f{f}_s{s}_y_scale"], ym=z[f"f{f}_s{s}_y_min"])
@@ -246,6 +265,6 @@ class HybridModel:
         return {k: (v[:, 0] if v.ndim == 2 else float(v[0])) for k, v in out.items()}
 
     def out_of_range(self, row):
-        """Inputs outside the range of the 207 training samples."""
+        """Inputs outside the range of the training samples."""
         return [(c, row[c], self.x_min[c], self.x_max[c]) for c in self.BASE
                 if not (self.x_min[c] <= row[c] <= self.x_max[c])]

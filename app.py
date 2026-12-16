@@ -108,9 +108,9 @@ st.markdown("""
 </h1>
 <p style="text-align:center; color:#B45309; font-size:19px; font-weight:700; margin-top:-6px; margin-bottom:16px;">
     Predict the bubble-point pressure of crude oil from its composition, C₇₊ properties and temperature
-    (0.95 PINN + 0.05 ANN, Peng–Robinson-based physics).
+    ({W_TXT}, Peng–Robinson-based physics).
 </p>
-""", unsafe_allow_html=True)
+""".replace("{W_TXT}", f"{model.w:.2f} PINN + {1 - model.w:.2f} ANN"), unsafe_allow_html=True)
 st.divider()
 
 # ==========================================================
@@ -190,13 +190,13 @@ if predict_button:
 
     st.markdown('<div class="section" style="margin-top:18px;">Model details</div>', unsafe_allow_html=True)
     st.table({
-        "Quantity": ["Peng–Robinson EOS", "PINN (physics-informed)", "ANN", "Hybrid 0.95 PINN + 0.05 ANN"],
+        "Quantity": ["Peng–Robinson EOS", "PINN (physics-informed)", "ANN", f"Hybrid {model.w:.2f} PINN + {1 - model.w:.2f} ANN"],
         "Pb (psia)": [f"{out['Pb_PR']:,.1f}", f"{out['PINN']:,.1f}", f"{out['ANN']:,.1f}", f"{pb:,.1f}"],
     })
 
     off = model.out_of_range(row)
     if off:
-        st.warning("Outside the range of the 207 training samples (extrapolation, use with care):\n\n" +
+        st.warning(f"Outside the range of the {model.n_samples} training samples (extrapolation, use with care):\n\n" +
                    "\n".join(f"- {dict(FIELDS)[c]} = {v:g} (data range {lo:g} – {hi:g})" for c, v, lo, hi in off))
     if abs(total - 100) > 2:
         st.warning(f"The composition sums to {total:.2f} mol% (expected ≈ 100).")
@@ -204,7 +204,7 @@ if predict_button:
 st.divider()
 st.markdown(f"""
 <p style="text-align:center; color:#6B7280; font-size:14px;">
-Hybrid model: 0.95 × PINN + 0.05 × ANN, trained on 207 crude-oil samples (5-fold cross-validation, 5 seeds per network;
+Hybrid model: {model.w:.2f} × PINN + {1 - model.w:.2f} × ANN, trained on {model.n_samples} crude-oil samples (5-fold cross-validation, 5 seeds per network;
 the prediction is the mean of the 5 fold models). Out-of-fold test AAPRE = {model.aapre_oof:.2f} %.
 </p>
 """, unsafe_allow_html=True)
