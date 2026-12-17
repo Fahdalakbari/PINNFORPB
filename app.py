@@ -200,7 +200,6 @@ if predict_button:
         <div class="lab">Predicted bubble-point pressure</div>
         <div class="val">{pb:,.1f} <span class="unit">psia</span></div>
         <div class="sub">{pb * 0.00689476:,.2f} MPa &nbsp;|&nbsp; {pb * 0.0689476:,.1f} bar</div>
-        
     </div>
     """, unsafe_allow_html=True)
 
@@ -217,9 +216,3 @@ if predict_button:
                    "\n".join(f"- {dict(FIELDS)[c]} = {v:g} (data range {lo:g} – {hi:g})" for c, v, lo, hi in off))
     if abs(total - 100) > 2:
         st.warning(f"The composition sums to {total:.2f} mol% (expected ≈ 100).")
-
-st.divider()
-st.markdown(f"""
-<p style="text-align:center; color:#6B7280; font-size:14px;">
-</p>
-""", unsafe_allow_html=True)
