@@ -112,7 +112,9 @@ if __name__ == "__main__":
     q = R[int(np.ceil((len(R) + 1) * 0.95)) - 1]                # conformal quantile of all out-of-fold errors
     np.savez(os.path.join(OUT_DIR, "meta.npz"), base=np.array(BASE), phys=np.array(PHYS),
              x_min=D[BASE].min().values, x_max=D[BASE].max().values, q95=q, w_best=W_BEST, n_samples=len(y),
-             folds=N_FOLDS, seeds=np.array(SEEDS), aapre_oof=np.mean(np.abs(oof / y - 1)) * 100)
+             folds=N_FOLDS, seeds=np.array(SEEDS), aapre_oof=np.mean(np.abs(oof / y - 1)) * 100,
+             data_x=D[BASE].values.astype(float), data_row=np.arange(len(y)) + 2, data_pb=y,
+             data_fold=np.array([next(f for f, (tr, va) in enumerate(FOLDS) if i in va) for i in range(len(y))]))
     print(f"out-of-fold AAPRE of the exported models = {np.mean(np.abs(oof / y - 1)) * 100:.2f} %, "
           f"95 % interval = ±{(np.exp(q) - 1) * 100:.1f} %")
     print(f"saved: 50 network files and meta.npz in {OUT_DIR}/")

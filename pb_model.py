@@ -217,6 +217,12 @@ class HybridModel:
         self.q95, self.w = float(m["q95"]), float(m["w_best"])
         self.aapre_oof = float(m["aapre_oof"])                 # test (out-of-fold) AAPRE of these networks, %
         self.n_samples = int(m["n_samples"]) if "n_samples" in m.files else None
+        # the data set itself (13 inputs, test fold, Excel row and measured Pb of every sample): an oil that is one of
+        # these samples gets the out-of-fold TEST prediction, exactly as in the notebook (sheet Test_pred_OOF)
+        self.data_x = m["data_x"] if "data_x" in m.files else None
+        self.data_fold = m["data_fold"] if "data_fold" in m.files else None
+        self.data_row = m["data_row"] if "data_row" in m.files else None
+        self.data_pb = m["data_pb"] if "data_pb" in m.files else None
         self.folds, self.seeds = int(m["folds"]), [int(s) for s in m["seeds"]]
         self.nets = {}
         for name in ("PINN", "ANN"):
@@ -256,9 +262,21 @@ class HybridModel:
             ann_f.append(np.mean([self._run(self.nets["ANN"][(f, s)], Xa) for s in self.seeds], axis=0))
         pinn_f, ann_f = np.array(pinn_f), np.array(ann_f)
         hyb_f = self.w * pinn_f + (1 - self.w) * ann_f
-        pb = hyb_f.mean(axis=0)
-        return dict(Pb=pb, PINN=pinn_f.mean(0), ANN=ann_f.mean(0), Pb_PR=pbpr, Pb_Wilson=np.array(pbw),
-                    hybrid_folds=hyb_f, lo=pb * np.exp(-self.q95), hi=pb * np.exp(self.q95))
+        # new oil: mean of the 5 fold models.  Oil of the data set: the test prediction of the one fold model that was
+        # trained WITHOUT it (identical to the notebook's out-of-fold prediction).
+        mean5 = hyb_f.mean(axis=0)
+        pb, pinn, ann = mean5.copy(), pinn_f.mean(0), ann_f.mean(0)
+        match_row, match_fold, measured = np.full(len(rows), -1), np.full(len(rows), -1), np.full(len(rows), np.nan)
+        if self.data_x is not None:
+            for j, x in enumerate(Xa):
+                hit = np.where(np.all(np.isclose(self.data_x, x, rtol=1e-6, atol=1e-6), axis=1))[0]
+                if len(hit):
+                    i, k = hit[0], int(self.data_fold[hit[0]])
+                    pb[j], pinn[j], ann[j] = hyb_f[k, j], pinn_f[k, j], ann_f[k, j]
+                    match_row[j], match_fold[j], measured[j] = self.data_row[i], k + 1, self.data_pb[i]
+        return dict(Pb=pb, PINN=pinn, ANN=ann, Pb_PR=pbpr, Pb_Wilson=np.array(pbw), hybrid_folds=hyb_f, mean5=mean5,
+                    match_row=match_row, match_fold=match_fold, measured=measured,
+                    lo=pb * np.exp(-self.q95), hi=pb * np.exp(self.q95))
 
     def predict(self, row):
         out = self.predict_rows([row])

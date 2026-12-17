@@ -179,6 +179,7 @@ if predict_button:
             st.stop()
 
     pb = out["Pb"]
+    in_data = out["match_row"] > 0
     st.markdown(f"""
     <div class="result-card">
         <div class="lab">Predicted bubble-point pressure</div>
@@ -188,9 +189,17 @@ if predict_button:
     </div>
     """, unsafe_allow_html=True)
 
+    if in_data:
+        st.info(f"This oil is sample **Excel row {int(out['match_row'])}** of the data set "
+                f"(measured Pb = {out['measured']:,.0f} psia, error {abs(pb / out['measured'] - 1) * 100:.2f} %). "
+                f"As in the notebook, the result is the **test prediction** of the fold-{int(out['match_fold'])} model, "
+                f"which was trained without this sample. Mean of the 5 fold models: {out['mean5']:,.1f} psia.")
+
     st.markdown('<div class="section" style="margin-top:18px;">Model details</div>', unsafe_allow_html=True)
     st.table({
-        "Quantity": ["Peng–Robinson EOS", "PINN (physics-informed)", "ANN", f"Hybrid {model.w:.2f} PINN + {1 - model.w:.2f} ANN"],
+        "Quantity": ["Peng–Robinson EOS", "PINN (physics-informed)" + (f", fold {int(out['match_fold'])}" if in_data else ""),
+                     "ANN" + (f", fold {int(out['match_fold'])}" if in_data else ""),
+                     f"Hybrid {model.w:.2f} PINN + {1 - model.w:.2f} ANN"],
         "Pb (psia)": [f"{out['Pb_PR']:,.1f}", f"{out['PINN']:,.1f}", f"{out['ANN']:,.1f}", f"{pb:,.1f}"],
     })
 
@@ -205,6 +214,7 @@ st.divider()
 st.markdown(f"""
 <p style="text-align:center; color:#6B7280; font-size:14px;">
 Hybrid model: {model.w:.2f} × PINN + {1 - model.w:.2f} × ANN, trained on {model.n_samples} crude-oil samples (5-fold cross-validation, 5 seeds per network;
-the prediction is the mean of the 5 fold models). Out-of-fold test AAPRE = {model.aapre_oof:.2f} %.
+a new oil gets the mean of the 5 fold models; a sample of the data set gets its out-of-fold test prediction,
+as in the notebook). Out-of-fold test AAPRE = {model.aapre_oof:.2f} %.
 </p>
 """, unsafe_allow_html=True)
