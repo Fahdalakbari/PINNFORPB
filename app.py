@@ -1,5 +1,12 @@
+import hashlib
+import importlib
 import streamlit as st
-from pb_model import HybridModel
+import pb_model
+
+# Streamlit keeps imported modules and cached objects between updates of the repository; reloading pb_model and keying
+# the cached model on the content of pb_model.py and of the weight files makes the app always use the files on disk.
+importlib.reload(pb_model)
+HybridModel = pb_model.HybridModel
 
 # ==========================================================
 # Page configuration
@@ -75,12 +82,21 @@ st.markdown("""
 # ==========================================================
 # Model
 # ==========================================================
+def files_version():
+    import os, glob
+    files = [pb_model.__file__] + sorted(glob.glob(os.path.join(os.path.dirname(pb_model.__file__), "models*", "*.npz")))
+    h = hashlib.md5()
+    for f in files:
+        h.update(f.encode()); h.update(str(os.path.getmtime(f)).encode()); h.update(str(os.path.getsize(f)).encode())
+    return h.hexdigest()
+
+
 @st.cache_resource
-def initialize():
+def initialize(version):
     return HybridModel()
 
 
-model = initialize()
+model = initialize(files_version())
 
 # (key, label) in the order of the data file; composition in mol %
 FIELDS = [
@@ -195,7 +211,7 @@ if predict_button:
 
     st.markdown('<div class="section" style="margin-top:18px;">Model details</div>', unsafe_allow_html=True)
     st.table({
-        "Quantity": ["Peng–Robinson EOS", "PINN (mean of the 5 fold models)", "ANN (mean of the 5 fold models)",
+        "Quantity": ["Peng–Robinson EOS", "PINN (physics-informed)", "ANN",
                      f"Hybrid {model.w:.2f} PINN + {1 - model.w:.2f} ANN"],
         "Pb (psia)": [f"{out['Pb_PR']:,.1f}", f"{out['PINN']:,.1f}", f"{out['ANN']:,.1f}", f"{pb:,.1f}"],
     })
