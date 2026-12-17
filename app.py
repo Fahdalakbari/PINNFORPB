@@ -195,19 +195,14 @@ if predict_button:
             st.stop()
 
     pb = out["Pb"]
-    in_data = out["match_row"] > 0
     st.markdown(f"""
     <div class="result-card">
         <div class="lab">Predicted bubble-point pressure</div>
         <div class="val">{pb:,.1f} <span class="unit">psia</span></div>
         <div class="sub">{pb * 0.00689476:,.2f} MPa &nbsp;|&nbsp; {pb * 0.0689476:,.1f} bar</div>
-        <div class="sub">95 % prediction interval: {out['lo']:,.0f} – {out['hi']:,.0f} psia</div>
+        
     </div>
     """, unsafe_allow_html=True)
-
-    if in_data:
-        st.info(f"This oil is sample **Excel row {int(out['match_row'])}** of the data set: measured Pb = "
-                f"{out['measured']:,.0f} psia, error of the prediction = {abs(pb / out['measured'] - 1) * 100:.2f} %.")
 
     st.markdown('<div class="section" style="margin-top:18px;">Model details</div>', unsafe_allow_html=True)
     st.table({
@@ -215,13 +210,6 @@ if predict_button:
                      f"Hybrid {model.w:.2f} PINN + {1 - model.w:.2f} ANN"],
         "Pb (psia)": [f"{out['Pb_PR']:,.1f}", f"{out['PINN']:,.1f}", f"{out['ANN']:,.1f}", f"{pb:,.1f}"],
     })
-    with st.expander("Predictions of the 5 fold models (each = mean of 5 seeds)"):
-        st.table({
-            "Fold model": [f"Fold {f + 1}" for f in range(model.folds)] + ["Mean (= result)"],
-            "PINN (psia)": [f"{v:,.1f}" for v in out["pinn_folds"]] + [f"{out['PINN']:,.1f}"],
-            "ANN (psia)": [f"{v:,.1f}" for v in out["ann_folds"]] + [f"{out['ANN']:,.1f}"],
-            "Hybrid (psia)": [f"{v:,.1f}" for v in out["hybrid_folds"]] + [f"{pb:,.1f}"],
-        })
 
     off = model.out_of_range(row)
     if off:
