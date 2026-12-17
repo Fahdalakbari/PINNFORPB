@@ -221,7 +221,5 @@ if predict_button:
 st.divider()
 st.markdown(f"""
 <p style="text-align:center; color:#6B7280; font-size:14px;">
-Hybrid model: {model.w:.2f} × PINN + {1 - model.w:.2f} × ANN, trained on {model.n_samples} crude-oil samples (5-fold cross-validation, 5 seeds per network;
-the prediction is the mean of the 5 fold models). Out-of-fold test AAPRE = {model.aapre_oof:.2f} %.
 </p>
 """, unsafe_allow_html=True)
